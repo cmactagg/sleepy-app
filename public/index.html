@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Person Names Manager</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      max-width: 600px;
+      margin: 0 auto;
+      background-color: #f5f5f5;
+    }
+    
+    h1 {
+      color: #333;
+      margin-bottom: 20px;
+    }
+    
+    .form-container {
+      background: white;
+      padding: 20px;
+      border-radius: 5px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 10px;
+      border: 1px solid #ddd;
+      border-radius: 3px;
+      font-size: 14px;
+    }
+    
+    button {
+      padding: 10px 20px;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      border-radius: 3px;
+      cursor: pointer;
+      font-size: 14px;
+      margin-right: 5px;
+    }
+    
+    button:hover {
+      background-color: #0056b3;
+    }
+    
+    #cancelBtn {
+      background-color: #6c757d;
+      display: none;
+    }
+    
+    #cancelBtn:hover {
+      background-color: #545b62;
+    }
+    
+    .list-container {
+      background: white;
+      padding: 20px;
+      border-radius: 5px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    h2 {
+      color: #333;
+      margin-bottom: 15px;
+      font-size: 18px;
+    }
+    
+    #personsList {
+      list-style: none;
+    }
+    
+    .person-item {
+      padding: 10px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .person-item:last-child {
+      border-bottom: none;
+    }
+    
+    .person-name {
+      flex-grow: 1;
+      color: #333;
+    }
+    
+    .person-actions button {
+      padding: 5px 10px;
+      font-size: 12px;
+      margin-left: 5px;
+    }
+    
+    .edit-btn {
+      background-color: #28a745;
+    }
+    
+    .edit-btn:hover {
+      background-color: #218838;
+    }
+    
+    .delete-btn {
+      background-color: #dc3545;
+    }
+    
+    .delete-btn:hover {
+      background-color: #c82333;
+    }
+    
+    .empty-message {
+      color: #999;
+      text-align: center;
+      padding: 20px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Person Names Manager</h1>
+  
+  <div class="form-container">
+    <form id="personForm">
+      <input type="hidden" id="personId" value="">
+      <input type="text" id="personName" placeholder="Enter person's name" required>
+      <button type="submit" id="submitBtn">Add Person</button>
+      <button type="button" id="cancelBtn">Cancel</button>
+    </form>
+  </div>
+  
+  <div class="list-container">
+    <h2>People List</h2>
+    <ul id="personsList">
+      <li class="empty-message">No people added yet</li>
+    </ul>
+  </div>
+
+  <script>
+    const API_URL = '/api/persons';
+    const personForm = document.getElementById('personForm');
+    const personNameInput = document.getElementById('personName');
+    const personIdInput = document.getElementById('personId');
+    const submitBtn = document.getElementById('submitBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const personsList = document.getElementById('personsList');
+
+    // Load all persons on page load
+    loadPersons();
+
+    // Form submit handler
+    personForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const name = personNameInput.value.trim();
+      const id = personIdInput.value;
+      
+      if (!name) return;
+      
+      if (id) {
+        // Update existing person
+        await updatePerson(id, name);
+      } else {
+        // Create new person
+        await createPerson(name);
+      }
+      
+      clearForm();
+      loadPersons();
+    });
+
+    // Cancel button handler
+    cancelBtn.addEventListener('click', () => {
+      clearForm();
+    });
+
+    // Load all persons
+    async function loadPersons() {
+      try {
+        const response = await fetch(API_URL);
+        const persons = await response.json();
+        
+        if (persons.length === 0) {
+          personsList.innerHTML = '<li class="empty-message">No people added yet</li>';
+          return;
+        }
+        
+        personsList.innerHTML = persons.map(person => `
+          <li class="person-item">
+            <span class="person-name">${escapeHtml(person.name)}</span>
+            <div class="person-actions">
+              <button class="edit-btn" onclick="editPerson('${person._id}', '${escapeHtml(person.name)}')">Edit</button>
+              <button class="delete-btn" onclick="deletePerson('${person._id}')">Delete</button>
+            </div>
+          </li>
+        `).join('');
+      } catch (err) {
+        console.error('Error loading persons:', err);
+      }
+    }
+
+    // Create a new person
+    async function createPerson(name) {
+      try {
+        const response = await fetch(API_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ name })
+        });
+        
+        if (!response.ok) {
+          throw new Error('Failed to create person');
+        }
+      } catch (err) {
+        console.error('Error creating person:', err);
+        alert('Error creating person');
+      }
+    }
+
+    // Update a person
+    async function updatePerson(id, name) {
+      try {
+        const response = await fetch(`${API_URL}/${id}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ name })
+        });
+        
+        if (!response.ok) {
+          throw new Error('Failed to update person');
+        }
+      } catch (err) {
+        console.error('Error updating person:', err);
+        alert('Error updating person');
+      }
+    }
+
+    // Delete a person
+    async function deletePerson(id) {
+      try {
+        const response = await fetch(`${API_URL}/${id}`, {
+          method: 'DELETE'
+        });
+        
+        if (!response.ok) {
+          throw new Error('Failed to delete person');
+        }
+        
+        loadPersons();
+      } catch (err) {
+        console.error('Error deleting person:', err);
+        alert('Error deleting person');
+      }
+    }
+
+    // Edit a person - populate form
+    function editPerson(id, name) {
+      personIdInput.value = id;
+      personNameInput.value = name;
+      submitBtn.textContent = 'Update Person';
+      cancelBtn.style.display = 'inline-block';
+      personNameInput.focus();
+    }
+
+    // Clear form and reset to add mode
+    function clearForm() {
+      personIdInput.value = '';
+      personNameInput.value = '';
+      submitBtn.textContent = 'Add Person';
+      cancelBtn.style.display = 'none';
+    }
+
+    // Escape HTML to prevent XSS
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>
